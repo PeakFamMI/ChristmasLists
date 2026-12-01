@@ -389,7 +389,7 @@
 </div>
 
 <script>
-  const API_URL = "https://script.google.com/macros/s/AKfycbx3g402tZ_rh37Lk4EBgs8hSbySSr9nnluRybLWQsWA49hlGA3rGaO9mqtm_mVnUU8UTQ/exec";
+  const API_URL = "https://script.google.com/macros/s/AKfycbxZTvGKmsm9Qo0BoHGZo137ZxNb8aLYcCJ2MTQtBeF92hZeB0Klvmf2-auObG3roCklwA/exec";
 
   let allItems = [];
   let currentChildFilter = "All";
@@ -410,30 +410,31 @@
   }
 
   function normalizeItem(raw) {
+    const rawPri = String(raw.priority || raw.Priority || "regular").trim().toLowerCase();
+    const validPri = (rawPri === "top" || rawPri === "medium" || rawPri === "regular") ? rawPri : "regular";
     return {
-      id: String(raw.item_id || ""),
-      child: String(raw.child_name || "General"),
-      title: String(raw.item_title || "Untitled"),
-      url: String(raw.item_url || ""),
-      image: String(raw.image_url || ""),
-      price: String(raw.price_range || ""),
-      notes: String(raw.notes || ""),
-      priority: String(raw.priority || "regular").toLowerCase(),
+      id: String(raw.item_id || raw["Item ID"] || "").trim(),
+      child: String(raw.child_name || raw["Child Name"] || "General").trim(),
+      title: String(raw.item_title || raw["Item Title"] || "Untitled"),
+      url: String(raw.item_url || raw["Item URL"] || ""),
+      image: String(raw.image_url || raw["Image URL"] || raw.image || ""),
+      price: String(raw.price_range || raw["Price Range"] || ""),
+      notes: String(raw.notes || raw.Notes || ""),
+      priority: validPri,
       purchased: !!(raw.purchased === true || raw.purchased === "TRUE" || raw.purchased === 1),
-      purchased_by: String(raw.purchased_by || ""),
-      date_purchased: String(raw.date_purchased || "")
+      purchased_by: String(raw.purchased_by || raw["Purchased By"] || ""),
+      date_purchased: String(raw.date_purchased || raw["Date Purchased"] || "")
     };
   }
 
   async function handleCheckboxClick(event, itemId, isCurrentlyPurchased) {
+    const cleanId = String(itemId).trim();
     if (isCurrentlyPurchased) {
-      // Stop checkbox from unchecking and open Goofy Modal
       event.preventDefault();
       document.getElementById("goofy-modal").style.display = "flex";
       return;
     }
 
-    // Checking an unpurchased item: Prompt for name, enforce non-blank with goofy modal
     let buyer = "";
     while (!buyer || buyer.trim() === "") {
       buyer = prompt("Who is purchasing this item? (Please enter your name):", "");
@@ -448,7 +449,7 @@
       }
     }
 
-    const target = allItems.find(i => i.id === itemId);
+    const target = allItems.find(i => i.id === cleanId);
     if (target) {
       target.purchased = true;
       target.purchased_by = buyer;
@@ -463,7 +464,7 @@
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           action: "toggle_purchase",
-          item_id: itemId,
+          item_id: cleanId,
           purchased: true,
           purchased_by: buyer
         })
@@ -516,7 +517,6 @@
       return matchChild && matchPriority && matchPrice;
     });
 
-    // Sort: Unpurchased first, purchased items sink to bottom
     filtered.sort((a, b) => {
       if (a.purchased === b.purchased) return 0;
       return a.purchased ? 1 : -1;
