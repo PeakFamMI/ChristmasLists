@@ -112,6 +112,7 @@
       display: flex;
       gap: 16px;
       align-items: center;
+      flex-wrap: wrap;
       background: #0b1711;
       border: 1px solid var(--card-border);
       padding: 10px;
@@ -218,6 +219,7 @@
       border-radius: 6px;
       cursor: pointer;
       font-size: 1rem;
+      width: auto;
     }
 
     .item-title {
@@ -324,7 +326,7 @@
 </div>
 
 <script>
-  const API_URL = "https://script.google.com/macros/s/AKfycbx3g402tZ_rh37Lk4EBgs8hSbySSr9nnluRybLWQsWA49hlGA3rGaO9mqtm_mVnUU8UTQ/exec";
+  const API_URL = "https://script.google.com/macros/s/AKfycbxZTvGKmsm9Qo0BoHGZo137ZxNb8aLYcCJ2MTQtBeF92hZeB0Klvmf2-auObG3roCklwA/exec";
 
   let allItems = [];
   let currentFilter = "All";
@@ -345,15 +347,17 @@
   }
 
   function normalizeItem(raw) {
+    const rawPri = String(raw.priority || raw.Priority || "regular").trim().toLowerCase();
+    const validPri = (rawPri === "top" || rawPri === "medium" || rawPri === "regular") ? rawPri : "regular";
     return {
-      id: String(raw.item_id || ""),
-      child: String(raw.child_name || "General"),
-      title: String(raw.item_title || "Untitled"),
-      url: String(raw.item_url || ""),
-      image: String(raw.image_url || ""),
-      price: String(raw.price_range || ""),
-      notes: String(raw.notes || ""),
-      priority: String(raw.priority || "regular").toLowerCase()
+      id: String(raw.item_id || raw["Item ID"] || "").trim(),
+      child: String(raw.child_name || raw["Child Name"] || "General").trim(),
+      title: String(raw.item_title || raw["Item Title"] || "Untitled"),
+      url: String(raw.item_url || raw["Item URL"] || ""),
+      image: String(raw.image_url || raw["Image URL"] || raw.image || ""),
+      price: String(raw.price_range || raw["Price Range"] || ""),
+      notes: String(raw.notes || raw.Notes || ""),
+      priority: validPri
     };
   }
 
@@ -388,16 +392,28 @@
     const notes = document.getElementById("input-notes").value.trim();
     const priorityRadio = document.querySelector('input[name="priority"]:checked');
     const priority = priorityRadio ? priorityRadio.value : "regular";
-    const image = document.getElementById("input-image").value.trim();
+    let image = document.getElementById("input-image").value.trim();
 
     if (!title) {
       alert("Please provide an item name.");
       return;
     }
 
-    const tempId = "wl-" + Date.now();
+    if (url && !image) {
+      try {
+        const res = await fetch(`https://api.microlink.io?url=${encodeURIComponent(url)}`);
+        const json = await res.json();
+        if (json.status === "success" && json.data && json.data.image && json.data.image.url) {
+          image = json.data.image.url;
+        }
+      } catch (e) {
+        console.log("On-submit thumbnail fetch backup failed", e);
+      }
+    }
+
+    const itemId = "wl-" + Date.now();
     const newItem = {
-      id: tempId,
+      id: itemId,
       child: child,
       title: title,
       url: url,
@@ -424,6 +440,7 @@
         body: JSON.stringify({
           action: "add",
           item: {
+            item_id: itemId,
             child_name: child,
             item_title: title,
             item_url: url,
@@ -434,13 +451,15 @@
           }
         })
       });
+      setTimeout(loadData, 2000);
     } catch (e) {
       console.warn("Sync failed:", e);
     }
   }
 
   async function updateItemPriority(itemId, newPriority) {
-    const target = allItems.find(i => i.id === itemId);
+    const cleanId = String(itemId).trim();
+    const target = allItems.find(i => i.id === cleanId);
     if (target) {
       target.priority = newPriority;
     }
@@ -453,7 +472,7 @@
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           action: "update_priority",
-          item_id: itemId,
+          item_id: cleanId,
           priority: newPriority
         })
       });
